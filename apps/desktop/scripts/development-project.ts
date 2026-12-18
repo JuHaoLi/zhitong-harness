@@ -23,6 +23,7 @@ interface PackageManifest {
   readonly name?: string
   readonly version?: string
   readonly dependencies?: Readonly<Record<string, string>>
+  readonly publishConfig?: Readonly<Record<string, unknown>>
 }
 
 /** Inputs whose locations differ between the launcher and isolated tests. */
@@ -39,6 +40,8 @@ export interface DevelopmentProjectOptions {
   readonly release: DesktopRelease
   /** Build target whose prepared payload the disposable project runs against. */
   readonly target: DesktopAutoUpdateTarget
+  /** zhitong increment: optional `zhitong/` workspace root to expose `@zhitong/bundle` and built plugins in dev. */
+  readonly zhitongRoot?: string
 }
 
 function readManifest(path: string): PackageManifest {
@@ -118,6 +121,46 @@ function mirrorWorkspaceDependencies(roots: readonly string[], destinationRoot: 
 }
 
 /**
+ * zhitong increment: project `@zhitong/bundle` and built `@zhitong/*` plugins into the disposable
+ * development runtime with `publishConfig` applied so plain Electron Node loads `lib/index.js`.
+ */
+function projectZhitongPackages(zhitongRoot: string, destinationRoot: string): string[] {
+  const projected: string[] = []
+  const bundleDir = join(zhitongRoot, 'bundle')
+  if (!existsSync(join(bundleDir, 'package.json'))) return projected
+  const bundleDest = join(destinationRoot, '@zhitong', 'bundle')
+  removeOwnedPath(bundleDest)
+  linkDirectory(bundleDir, bundleDest)
+  projected.push('@zhitong/bundle')
+
+  const pluginsDir = join(zhitongRoot, 'plugins')
+  if (!existsSync(pluginsDir)) return projected
+  for (const entry of readdirSync(pluginsDir, { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue
+    const sourceDir = realpathSync(join(pluginsDir, entry.name))
+    const manifestPath = join(sourceDir, 'package.json')
+    if (!existsSync(manifestPath)) continue
+    const raw = JSON.parse(readFileSync(manifestPath, 'utf8')) as Record<string, unknown> & PackageManifest
+    if (typeof raw.name !== 'string') continue
+    const destDir = join(destinationRoot, ...raw.name.split('/'))
+    removeOwnedPath(destDir)
+    mkdirSync(destDir, { recursive: true })
+    const published: Record<string, unknown> = { ...raw, ...(raw.publishConfig ?? {}) }
+    delete published.publishConfig
+    writeFileSync(join(destDir, 'package.json'), `${JSON.stringify(published, undefined, 2)}\n`)
+    for (const child of ['lib', 'assets', 'locale', 'bin', 'node_modules']) {
+      const childSource = join(sourceDir, child)
+      if (existsSync(childSource)) linkDirectory(childSource, join(destDir, child))
+    }
+    projected.push(raw.name)
+    for (const depName of mirrorWorkspaceDependencies([sourceDir], destinationRoot)) {
+      projected.push(depName)
+    }
+  }
+  return projected
+}
+
+/**
  * Replace one disposable project with links to the current built workspace.
  * @param options - Project destination, CLI package, release identity, and build target.
  * @returns the absolute project directory supplied by the caller.
@@ -151,6 +194,7 @@ export function prepareDevelopmentProject(options: DevelopmentProjectOptions): s
   const names = [
     ...mirrorDependencyLinks(options.dependencyDir, destinationModules),
     ...mirrorWorkspaceDependencies([options.cliDir, options.hostDir], destinationModules),
+    ...(options.zhitongRoot === undefined ? [] : projectZhitongPackages(options.zhitongRoot, destinationModules)),
   ]
   const dshLink = join(destinationModules, '@deepseek-ai', 'dsh')
   removeOwnedPath(dshLink)

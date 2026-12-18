@@ -22,6 +22,11 @@ export function configureInstalledUpdateIdentity(app, run, metadata, environment
   app.setPath('userData', paths.userData)
   app.setPath('sessionData', paths.userData)
   environment.DSH_HOME = paths.harnessHome
+  // zhitong increment: keep qualification identity aligned with zhitong-identity.ts startup anchor.
+  environment.ZTSGAI_USER_DATA_DIR = paths.userData
+  environment.ZTSGAI_HOME = paths.harnessHome
+  environment.ZTSGAI_AGENTS_HOME = join(paths.harnessHome, 'agents')
+  environment.DSH_AGENTS_HOME = join(paths.harnessHome, 'agents')
   environment.DSH_DESKTOP_UPDATE_JOURNAL_DIR = paths.journals
   return paths
 }

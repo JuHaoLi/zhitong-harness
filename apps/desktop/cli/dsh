@@ -11,5 +11,13 @@ while [ -L "$launcher" ]; do
   esac
 done
 resources=$(CDPATH= cd -- "$(dirname -- "$launcher")/../../.." && pwd -P)
-# zhitong increment: the macOS executable is named after productName 智通数工AI.
-ELECTRON_RUN_AS_NODE=1 exec "$resources/../MacOS/智通数工AI" --expose-internals "$resources/app.asar/dsh/node_modules/@deepseek-ai/dsh-desktop-host/lib/cli.js" "$@"
+# zhitong increment: the macOS executable is named after productName 智通数工AI and isolates home/agents under ~/.ztsgai.
+if [ -n "${ZTSGAI_HOME:-}" ]; then
+  ZTSGAI_RESOLVED_HOME=$ZTSGAI_HOME
+elif [ -n "${HOME:-}" ]; then
+  ZTSGAI_RESOLVED_HOME="$HOME/.ztsgai"
+else
+  ZTSGAI_RESOLVED_HOME="$(cd ~ && pwd -P)/.ztsgai"
+fi
+ZTSGAI_RESOLVED_AGENTS_HOME=${ZTSGAI_AGENTS_HOME:-"$ZTSGAI_RESOLVED_HOME/agents"}
+DSH_HOME="$ZTSGAI_RESOLVED_HOME" DSH_AGENTS_HOME="$ZTSGAI_RESOLVED_AGENTS_HOME" ZTSGAI_HOME="$ZTSGAI_RESOLVED_HOME" ZTSGAI_AGENTS_HOME="$ZTSGAI_RESOLVED_AGENTS_HOME" ELECTRON_RUN_AS_NODE=1 exec "$resources/../MacOS/智通数工AI" --expose-internals "$resources/app.asar/dsh/node_modules/@deepseek-ai/dsh-desktop-host/lib/cli.js" "$@"

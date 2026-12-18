@@ -12,7 +12,7 @@
 
 1. 环境变量 ``ZT_PYTHON``（设置了却不存在时直接报错，不往下找）；
 2. 桌面版已安装的 primary runtime：``$DSH_HOME/dsh-runtimes/dsh-primary-runtime/dependencies/python/``
-   下的 ``bin/python3``（Windows 为 ``python.exe``）；``DSH_HOME`` 未设置时为 ``~/.dsh``；
+   下的 ``bin/python3``（Windows 为 ``python.exe``）；优先 ``DSH_HOME``，其次 ``ZTSGAI_HOME``，均未设置时为 ``~/.ztsgai``；
 3. 桌面版安装包自带的 primary runtime：本文件位于 ``<Resources>/app.asar.unpacked/...`` 时的
    ``<Resources>/runtime/primary-runtime/dependencies/python/``；
 4. 当前解释器（通常是 ``python3``）。
@@ -60,9 +60,12 @@ def runtime_python(runtime_root):
 
 
 def dsh_home(environ):
-    """Harness home：``DSH_HOME``，未设置时 ``~/.dsh``。"""
-    configured = environ.get("DSH_HOME", "").strip()
-    return Path(os.path.expanduser(configured)) if configured else Path.home() / ".dsh"
+    """Harness home：优先 ``DSH_HOME``（桌面/CLI/测试注入的权威值），其次 ``ZTSGAI_HOME``，未设置时 ``~/.ztsgai``。"""
+    for key in ("DSH_HOME", "ZTSGAI_HOME"):
+        configured = environ.get(key, "").strip()
+        if configured:
+            return Path(os.path.expanduser(configured))
+    return Path.home() / ".ztsgai"
 
 
 def bundled_runtime(here):

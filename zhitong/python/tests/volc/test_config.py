@@ -92,5 +92,8 @@ def test_imported_names_file_is_the_default_config(tmp_path):
     base = {ENV_SSH_CONFIG: str(tmp_path / "none"), "DSH_HOME": str(tmp_path)}
     s = load_settings(env=base)
     assert (s.profile, s.region, s.ssh_aliases) == ("zt-ak", "cn-beijing", ("zt-prod",))
+    # DSH_HOME takes precedence over ZTSGAI_HOME; whitespace-only values are ignored.
+    s_ztsgai = load_settings(env={ENV_SSH_CONFIG: str(tmp_path / "none"), "DSH_HOME": "   ", "ZTSGAI_HOME": str(tmp_path)})
+    assert (s_ztsgai.profile, s_ztsgai.region) == ("zt-ak", "cn-beijing")
     # An explicitly empty ZT_VOLC_CONFIG reads no file.
     assert load_settings(env={**base, ENV_CONFIG: ""}).profile is None

@@ -40,7 +40,8 @@ function fixture() {
     'process.exitCode = 23',
     '',
   ].join('\n'))
-  const command = join(cli, 'bin', platform === 'win32' ? 'dsh.cmd' : 'dsh')
+  // zhitong increment: prepared desktop CLI is named ztsgai / ztsgai.cmd.
+  const command = join(cli, 'bin', platform === 'win32' ? 'ztsgai.cmd' : 'ztsgai')
   function start(args: string[], executable = command) {
     // cmd fixture inputs contain no metacharacters; POSIX cases exercise literal expansion characters separately.
     const child = platform === 'win32'

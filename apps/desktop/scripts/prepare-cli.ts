@@ -9,9 +9,11 @@ import { join } from 'node:path'
  * @param platform - Target Desktop operating system.
  */
 export function prepareDesktopCli(destination: string, platform: 'darwin' | 'win32'): void {
-  const name = platform === 'win32' ? 'dsh.cmd' : 'dsh'
-  const command = join(destination, 'bin', name)
+  // zhitong increment: install as ztsgai / ztsgai.cmd so CLI registration never shadows upstream dsh.
+  const sourceName = platform === 'win32' ? 'dsh.cmd' : 'dsh'
+  const installedName = platform === 'win32' ? 'ztsgai.cmd' : 'ztsgai'
+  const command = join(destination, 'bin', installedName)
   mkdirSync(join(destination, 'bin'), { recursive: true })
-  copyFileSync(join(import.meta.dirname, '..', 'cli', name), command)
+  copyFileSync(join(import.meta.dirname, '..', 'cli', sourceName), command)
   if (platform === 'darwin') chmodSync(command, 0o755)
 }

@@ -80,7 +80,14 @@ export function installWindowsDirectoryInstaller() {
     const uninstaller = join(directory, 'uninstaller.nsh')
     await writeFile(uninstaller, directoryUninstaller(await readFile(join(templates, 'uninstaller.nsh'), 'utf8')))
     adapted = replaceOnce(adapted, '!include "uninstaller.nsh"', `!include "${uninstaller}"`)
-    return `!define DSH_UPDATER_CACHE_NAME "${this.packager.appInfo.updaterCacheDirName}"\n!define DSH_SEVENZIP_PATH "${tool}"\n!define DSH_SEVENZIP_LICENSE_DIR "${dirname(dirname(sourceTool))}"\n${await compute.call(this, adapted, ...args)}`
+    const derivedUpdaterCache = this.packager.appInfo.updaterCacheDirName
+    // zhitong increment: only isolate real @deepseek-ai/dsh-desktop builds into ztsgai-desktop / ztsgai-desktop-updater;
+    // synthetic installer/update test packages keep their own APP_PACKAGE_NAME and updaterCacheDirName.
+    const isZhitongProductBuild = this.packager.appInfo.name === '@deepseek-ai/dsh-desktop'
+    const updaterCacheDirName = isZhitongProductBuild && !(typeof derivedUpdaterCache === 'string' && derivedUpdaterCache.startsWith('dsh-update-test-'))
+      ? 'ztsgai-desktop-updater' : derivedUpdaterCache
+    const userDataDefine = isZhitongProductBuild ? '!define DSH_USER_DATA_NAME "ztsgai-desktop"\n' : ''
+    return `${userDataDefine}!define DSH_UPDATER_CACHE_NAME "${updaterCacheDirName}"\n!define DSH_SEVENZIP_PATH "${tool}"\n!define DSH_SEVENZIP_LICENSE_DIR "${dirname(dirname(sourceTool))}"\n${await compute.call(this, adapted, ...args)}`
   }
 }
 
