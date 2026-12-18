@@ -10,6 +10,8 @@ export interface DevelopmentAppOptions {
   readonly appRoot: string
   readonly directory: string
   readonly home: string
+  /** zhitong increment: isolated agents root for development launches; defaults to `<home>/agents`. */
+  readonly agentsHome?: string
   readonly userData: string
   readonly mainPort: number
   readonly rendererPort: number
@@ -26,8 +28,9 @@ function quote(value: string): string { return `'${value.replaceAll("'", "'\\''"
  */
 export function prepareDevelopmentApp(options: DevelopmentAppOptions): string {
   const source = dirname(dirname(dirname(options.electron)))
-  const bundle = join(options.directory, 'Harness Dev.app')
-  const executable = join(bundle, 'Contents', 'MacOS', 'HarnessDev')
+  // zhitong increment: use Ztsgai Dev bundle identity and ztsgai:// scheme so dev launches never clash with DeepSeek Harness.
+  const bundle = join(options.directory, 'Ztsgai Dev.app')
+  const executable = join(bundle, 'Contents', 'MacOS', 'ZtsgaiDev')
   const stamp = join(bundle, 'Contents', 'Resources', 'dsh-development.json')
   const launcher = developmentLauncher(options, bundle)
   const identity = JSON.stringify({ ...options, launcher, plist: readFileSync(join(source, 'Contents', 'Info.plist'), 'utf8') })
@@ -36,11 +39,11 @@ export function prepareDevelopmentApp(options: DevelopmentAppOptions): string {
     execFileSync('/usr/bin/ditto', [source, bundle])
     const plist = join(bundle, 'Contents', 'Info.plist')
     const values = {
-      CFBundleIdentifier: `com.deepseek.harness.dev.${createHash('sha256').update(options.appRoot).digest('hex').slice(0, 12)}`,
-      CFBundleName: 'Harness Dev',
-      CFBundleDisplayName: 'Harness Dev',
-      CFBundleExecutable: 'HarnessDev',
-      CFBundleURLTypes: [{ CFBundleURLName: 'DeepSeek Harness', CFBundleURLSchemes: ['dsh'], CFBundleTypeRole: 'Viewer' }],
+      CFBundleIdentifier: `com.ztsgai.harness.dev.${createHash('sha256').update(options.appRoot).digest('hex').slice(0, 12)}`,
+      CFBundleName: 'Ztsgai Dev',
+      CFBundleDisplayName: 'Ztsgai Dev',
+      CFBundleExecutable: 'ZtsgaiDev',
+      CFBundleURLTypes: [{ CFBundleURLName: '智通数工AI Dev', CFBundleURLSchemes: ['ztsgai-dev'], CFBundleTypeRole: 'Viewer' }],
     }
     for (const [key, value] of Object.entries(values)) {
       execFileSync('/usr/bin/plutil', ['-replace', key, '-json', JSON.stringify(value), plist])
@@ -60,8 +63,13 @@ export function prepareDevelopmentApp(options: DevelopmentAppOptions): string {
  * @returns shell program with literal arguments and environment values.
  */
 export function developmentLauncher(options: DevelopmentAppOptions, bundle: string): string {
+  const agentsHome = options.agentsHome ?? join(options.home, 'agents')
   const environment = {
+    // zhitong increment: export ZTSGAI_DEV_* alongside DSH_* so startup identity stays pinned to the dev sandbox.
+    ZTSGAI_DEV_HOME: options.home,
+    ZTSGAI_DEV_AGENTS_HOME: agentsHome,
     DSH_HOME: options.home,
+    DSH_AGENTS_HOME: agentsHome,
     DSH_DESKTOP_DEV_APP: '1',
     DSH_DESKTOP_HOST_INSPECT_PORT: String(options.hostPort),
     DSH_DESKTOP_OPEN_DEVTOOLS: options.openDevtools,

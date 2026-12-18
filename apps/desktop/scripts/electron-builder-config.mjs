@@ -1,7 +1,7 @@
 import { officePackageDirectories } from '../../../scripts/libreoffice-packages.mjs'
 import { X509Certificate } from 'node:crypto'
-import { readFileSync } from 'node:fs'
-import { readFile } from 'node:fs/promises'
+import { existsSync, readFileSync } from 'node:fs'
+import { readFile, writeFile } from 'node:fs/promises'
 import { join, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { execFile } from 'node:child_process'
@@ -33,6 +33,14 @@ import {
   verifyMacOSAppUpdateConfig,
   writeMacOSAppUpdateConfig,
 } from './macos-app-update-config.mjs'
+
+/** zhitong increment: isolate auto-updater cache from upstream `@deepseek-ai/dsh-desktop-updater`. */
+const ZHITONG_UPDATER_CACHE_DIR_NAME = 'ztsgai-desktop-updater'
+
+function resolveZhitongUpdaterCacheDirName(derived) {
+  return typeof derived === 'string' && derived.startsWith('dsh-update-test-')
+    ? derived : ZHITONG_UPDATER_CACHE_DIR_NAME
+}
 
 /**
  * Create electron-builder configuration from one release environment.
@@ -107,8 +115,8 @@ export function createElectronBuilderConfig(
   const packaged = resolveDesktopBuildCommit(env)
   return {
     appId,
-    // zhitong increment: product name 智通数工AI (zhitong/README.md §2); the dsh:// scheme is a protocol constant.
-    protocols: [{ name: '智通数工AI', schemes: ['dsh'] }],
+    // zhitong increment: product name 智通数工AI (zhitong/README.md §2); use ztsgai:// so it coexists with dsh://.
+    protocols: [{ name: '智通数工AI', schemes: ['ztsgai'] }],
     extraMetadata: {
       dshDesktopAppId: appId,
       dshDesktopUpdateChannel: update?.channel ?? 'nightly',
@@ -116,8 +124,8 @@ export function createElectronBuilderConfig(
       ...buildVersion === productVersion ? {} : { version: buildVersion },
       ...packaged === undefined ? {} : { dshBuildCommit: packaged.commit, dshBuildDirty: packaged.dirty },
     },
-    // zhitong increment: the macOS bundle is 智通数工AI.app. Electron userData stays under the package name
-    // (@deepseek-ai/dsh-desktop) because productName is not written into the packaged package.json.
+    // zhitong increment: the macOS bundle is 智通数工AI.app. Startup isolates userData/logs to ztsgai-desktop
+    // and Harness home to ~/.ztsgai via apps/desktop/src/zhitong-identity.ts so upstream DeepSeek Harness stays untouched.
     productName: '智通数工AI',
     // Unsigned builds carry their own suffix so a shared file can never pass for a release artifact.
     artifactName: `deepseek-harness-\${version}-\${os}-\${arch}${output.suffix}.\${ext}`,
@@ -206,7 +214,17 @@ export function createElectronBuilderConfig(
       const resourcesDir = context.packager.getResourcesDir(context.appOutDir)
       if (resolvedPlatform === 'darwin' && update !== undefined) {
         await writeMacOSAppUpdateConfig(resourcesDir, resolveMacOSAppUpdateFeed(context.packager.config.publish),
-          context.packager.appInfo.updaterCacheDirName)
+          resolveZhitongUpdaterCacheDirName(context.packager.appInfo.updaterCacheDirName))
+      }
+      // zhitong increment: align Windows app-update.yml updaterCacheDirName with NSIS DSH_UPDATER_CACHE_NAME.
+      if (packagesWindows && context.packager.appInfo.name === '@deepseek-ai/dsh-desktop') {
+        const updateConfigPath = join(resourcesDir, 'app-update.yml')
+        if (existsSync(updateConfigPath)) {
+          const targetCache = resolveZhitongUpdaterCacheDirName(context.packager.appInfo.updaterCacheDirName)
+          const raw = await readFile(updateConfigPath, 'utf8')
+          const updated = raw.replace(/^updaterCacheDirName:.*$/mu, `updaterCacheDirName: ${targetCache}`)
+          if (updated !== raw) await writeFile(updateConfigPath, updated, 'utf8')
+        }
       }
       // The bundled runtime declares whichever version prepared it: the product version for an ordinary
       // release, and a rewritten one for installed-update qualification.
@@ -228,7 +246,7 @@ export function createElectronBuilderConfig(
       const appPath = join(context.appOutDir, `${context.packager.appInfo.productFilename}.app`)
       if (update !== undefined) {
         await verifyMacOSAppUpdateConfig(appPath, resolveMacOSAppUpdateFeed(context.packager.config.publish),
-          context.packager.appInfo.updaterCacheDirName)
+          resolveZhitongUpdaterCacheDirName(context.packager.appInfo.updaterCacheDirName))
       }
       verifyMacOSSignatureAfterSign(context, macOSSigning ?? resolveMacOSSigningEnvironment(env))
     },

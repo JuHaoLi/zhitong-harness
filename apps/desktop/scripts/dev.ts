@@ -3,10 +3,19 @@
 import { spawn, execFileSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
+import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { DESKTOP_HOST_PROTOCOL_VERSION } from '../src/host-protocol.ts'
 import type { DesktopRelease } from '../src/release.ts'
+import {
+  resolveNonEmptyEnvPath,
+  ZHITONG_AGENTS_SUBDIR,
+  ZHITONG_DEV_AGENTS_HOME_ENV,
+  ZHITONG_DEV_HOME_DIR_NAME,
+  ZHITONG_DEV_HOME_ENV,
+  ZHITONG_DEV_USER_DATA_DIR_ENV,
+} from '../src/zhitong-identity.ts'
 import { developmentRuntimeDirectory, resolveDesktopBuildTarget } from './desktop-build-paths.mjs'
 import { prepareDevelopmentProject } from './development-project.ts'
 import { prepareDevelopmentApp } from './development-app.ts'
@@ -63,21 +72,30 @@ async function launchElectron(): Promise<void> {
   const mainPort = debugPort('DSH_DESKTOP_MAIN_INSPECT_PORT', 9229)
   const rendererPort = debugPort('DSH_DESKTOP_RENDERER_DEBUG_PORT', 9222)
   const hostPort = debugPort('DSH_DESKTOP_HOST_INSPECT_PORT', 9230)
-  const home = resolve(process.env.DSH_HOME ?? join(DEVELOPMENT_ROOT, 'home'))
-  const userData = resolve(process.env.DSH_DESKTOP_USER_DATA_DIR ?? join(DEVELOPMENT_ROOT, 'electron-user-data'))
+  // zhitong increment: isolate source development from both upstream ~/.dsh and packaged ~/.ztsgai.
+  // Read only ZTSGAI_DEV_* overrides so packaged ZTSGAI_* settings never leak into development runs.
+  const home = resolveNonEmptyEnvPath(process.env, ZHITONG_DEV_HOME_ENV) ?? join(homedir(), ZHITONG_DEV_HOME_DIR_NAME)
+  const agentsHome = resolveNonEmptyEnvPath(process.env, ZHITONG_DEV_AGENTS_HOME_ENV) ?? join(home, ZHITONG_AGENTS_SUBDIR)
+  const userData = resolveNonEmptyEnvPath(process.env, ZHITONG_DEV_USER_DATA_DIR_ENV) ?? join(DEVELOPMENT_ROOT, 'electron-user-data')
   const environment: NodeJS.ProcessEnv = {
     ...process.env,
+    [ZHITONG_DEV_HOME_ENV]: home,
+    [ZHITONG_DEV_AGENTS_HOME_ENV]: agentsHome,
+    ZTSGAI_HOME: home,
+    ZTSGAI_AGENTS_HOME: agentsHome,
     DSH_HOME: home,
+    DSH_AGENTS_HOME: agentsHome,
     DSH_DESKTOP_PRIMARY_RUNTIME_DIR: process.env.DSH_DESKTOP_PRIMARY_RUNTIME_DIR ?? developmentRuntimeDirectory(),
     DSH_DESKTOP_HOST_INSPECT_PORT: String(hostPort),
     DSH_DESKTOP_OPEN_DEVTOOLS: process.env.DSH_DESKTOP_OPEN_DEVTOOLS ?? '1',
     ELECTRON_ENABLE_LOGGING: process.env.ELECTRON_ENABLE_LOGGING ?? '1',
   }
-  console.log(`desktop development: DSH_HOME=${home}`)
+  console.log(`desktop development: ZTSGAI_DEV_HOME=${home}`)
+  console.log(`desktop development: ZTSGAI_DEV_AGENTS_HOME=${agentsHome}`)
   console.log(`desktop development: userData=${userData}`)
   console.log(`desktop development: inspectors main=${String(mainPort)}, renderer=${String(rendererPort)}, host=${String(hostPort)}`)
   if (process.platform === 'darwin') {
-    const executable = prepareDevelopmentApp({ electron, appRoot: APP_ROOT, directory: DEVELOPMENT_ROOT, home, userData,
+    const executable = prepareDevelopmentApp({ electron, appRoot: APP_ROOT, directory: DEVELOPMENT_ROOT, home, agentsHome, userData,
       mainPort, rendererPort, hostPort, openDevtools: environment.DSH_DESKTOP_OPEN_DEVTOOLS! })
     await run(executable, [], APP_ROOT, environment)
     return
@@ -95,6 +113,10 @@ async function main(): Promise<void> {
   if (!values['skip-build']) {
     await runPackageScript('build:artifacts', REPOSITORY_ROOT)
     await runPackageScript('build', APP_ROOT)
+    // zhitong increment: build zhitong plugins (including ui-brand lib/client.js) for Electron Node-mode dev runs.
+    for (const plugin of ['tool-tos', 'config-import', 'tool-cad', 'ui-brand']) {
+      await runPackageScript('build', join(REPOSITORY_ROOT, 'zhitong', 'plugins', plugin))
+    }
   }
   for (const path of [
     join(APP_ROOT, 'lib', 'main.js'),
@@ -119,6 +141,7 @@ async function main(): Promise<void> {
     dependencyDir: join(REPOSITORY_ROOT, 'node_modules', '.pnpm', 'node_modules'),
     release,
     target: resolveDesktopBuildTarget(),
+    zhitongRoot: join(REPOSITORY_ROOT, 'zhitong'),
   })
   await preparePrimaryRuntime()
   await launchElectron()

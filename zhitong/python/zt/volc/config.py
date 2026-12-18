@@ -10,7 +10,7 @@
 ``ZT_VOLC_CONFIG``          配置文件路径（客户配置包 ``zhitong.config.json`` 的 JSON 形态）；只读其中
                             ``volc.profile``、``volc.region``、``ssh.hosts[].alias``，其余字段（含密钥）不读取。
                             未设置时读 ``config_import`` 写的 ``$DSH_HOME/zhitong/volc.config.json``（存在时；
-                            ``DSH_HOME`` 默认 ``~/.dsh``）；设为空字符串则不读任何配置文件
+                            优先 ``DSH_HOME``，其次 ``ZTSGAI_HOME``，均未设置时 ``~/.ztsgai``）；设为空字符串则不读任何配置文件
 ``ZT_SSH_CONFIG``           OpenSSH 配置文件路径；默认 ``~/.ssh/config``，只读 ``Host`` 行的别名
 ``ZT_VE_BIN``               ``ve`` 可执行文件；默认 ``ve``
 ``ZT_SSH_BIN``              ``ssh`` 可执行文件；默认 ``ssh``
@@ -118,8 +118,14 @@ def load_settings(
 
 def _imported_config(environ: Mapping[str, str]) -> Optional[str]:
     """``config_import`` 写的名称文件；不存在时 None。"""
-    home = environ.get("DSH_HOME", "").strip()
-    root = Path(os.path.expanduser(home)) if home else Path.home() / ".dsh"
+    root: Optional[Path] = None
+    for key in ("DSH_HOME", "ZTSGAI_HOME"):
+        configured = environ.get(key, "").strip()
+        if configured:
+            root = Path(os.path.expanduser(configured))
+            break
+    if root is None:
+        root = Path.home() / ".ztsgai"
     path = root.joinpath(*IMPORTED_CONFIG)
     return str(path) if path.is_file() else None
 
